@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.local/
+/generated/prisma/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+.DS_Store
+/SMS_Technical_Assessment_ (2).pdf

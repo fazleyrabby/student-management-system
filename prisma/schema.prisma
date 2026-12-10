@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EnrolmentStatus {
+  ENROLLED
+  DEFERRED
+  WITHDRAWN
+  COMPLETED
+}
+
+model Programme {
+  id         Int       @id @default(autoincrement())
+  name       String    @unique
+  defaultFee Decimal?  @db.Decimal(12, 2)
+  students   Student[]
+}
+
+model Student {
+  id           Int             @id @default(autoincrement())
+  studentId    String          @unique
+  fullName     String
+  email        String
+  dateOfBirth  DateTime        @db.Date
+  academicYear String
+  status       EnrolmentStatus @default(ENROLLED)
+  programmeId  Int
+  programme    Programme       @relation(fields: [programmeId], references: [id])
+  fee          StudentFee?
+  submissions  Submission[]
+  grades       Grade[]
+  marksheet    Marksheet?
+}
+
+model StudentFee {
+  id        Int       @id @default(autoincrement())
+  studentId Int       @unique
+  student   Student   @relation(fields: [studentId], references: [id])
+  amount    Decimal   @db.Decimal(12, 2)
+  dueDate   DateTime  @db.Date
+  payments  Payment[]
+}
+
+model Payment {
+  id        Int        @id @default(autoincrement())
+  feeId     Int
+  fee       StudentFee @relation(fields: [feeId], references: [id], onDelete: Cascade)
+  amount    Decimal    @db.Decimal(12, 2)
+  paidOn    DateTime   @db.Date
+  reference String
+  createdAt DateTime   @default(now())
+
+  @@index([feeId])
+}
+
+model Assessment {
+  id          Int          @id @default(autoincrement())
+  title       String
+  module      String
+  deadline    DateTime     @db.Timestamptz(3)
+  submissions Submission[]
+  grades      Grade[]
+}
+
+model Submission {
+  id           Int        @id @default(autoincrement())
+  assessmentId Int
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  studentId    Int
+  student      Student    @relation(fields: [studentId], references: [id])
+  fileName     String
+  contentType  String
+  content      Bytes
+  submittedAt  DateTime   @db.Timestamptz(3)
+
+  @@unique([assessmentId, studentId])
+}
+
+model Grade {
+  id           Int        @id @default(autoincrement())
+  assessmentId Int
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  studentId    Int
+  student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  mark         Int
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assessmentId, studentId])
+}
+
+model Marksheet {
+  id        Int      @id @default(autoincrement())
+  studentId Int      @unique
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  published Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
