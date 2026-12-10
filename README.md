@@ -33,6 +33,18 @@ npm run lint
 npm run build
 ```
 
+### API routes
+
+The write workflows use Server Actions, which are the App Router equivalent of form endpoints. Three Route Handlers expose data and files over HTTP:
+
+| Route | Access | Returns |
+|---|---|---|
+| `GET /api/students?q=&programme=&status=` | Staff | Roster with fee amount, paid total, outstanding balance, and overdue flag |
+| `GET /api/students/:studentId/marksheet` | Staff, or the selected Student | Published results with mark and classification. Staff receive withheld marks; a Student gets `403` until publication |
+| `GET /api/submissions/:id` | Staff, or the owning Student | The submitted PDF or DOCX |
+
+Each route reads the demo role cookie and scopes student data on the server. The roster rejects a missing or non-staff role with `403`; the per-student routes return `404` for an unknown student so they do not reveal whether a record exists.
+
 ### Try the demo views
 
 1. On the home page, choose **Staff view** to see the student list. Use **Enrol a student** to enter a fictional record. Save it and check the generated ID and status in the roster. Search by name or ID, combine the programme and status filters, or open a student's name to edit their details.
