@@ -47,6 +47,29 @@ If you already have a PostgreSQL server, create an empty database with a login r
    DATABASE_URL="postgresql://registry_dev:YOUR_PASSWORD@127.0.0.1:55432/pengroup_sms?schema=public"
    ```
 
+### Set up PostgreSQL on Windows or Linux
+
+Use an installed PostgreSQL server and make sure it is running. Most installations listen on port `5432`. Use your server's actual port if it differs.
+
+1. From the project root, run `npm ci` and copy `.env.example` to `.env` if you haven't already. In Windows PowerShell, use `Copy-Item .env.example .env`.
+2. Connect to the `postgres` database as your PostgreSQL administrator. On Windows, open **SQL Shell (psql)** and use the administrator account configured during installation. On Linux, a typical package installation lets you connect with `sudo -u postgres psql -d postgres`.
+3. At the `psql` prompt, enter each command separately. Enter the password twice when prompted, then wait for the prompt to return before creating the database.
+
+   ```psql
+   CREATE ROLE registry_dev LOGIN;
+   \password registry_dev
+   CREATE DATABASE pengroup_sms OWNER registry_dev;
+   \q
+   ```
+
+4. Update `DATABASE_URL` in `.env`. Replace `YOUR_PASSWORD` with the password you set. Percent-encode any reserved URL characters in it, such as `@` as `%40`.
+
+   ```dotenv
+   DATABASE_URL="postgresql://registry_dev:YOUR_PASSWORD@127.0.0.1:5432/pengroup_sms?schema=public"
+   ```
+
+Continue with [the migration, seed, and startup commands](#migrate-seed-and-start-the-app). If you use Windows PowerShell 5.1, run the `npm` commands individually in order and stop if one fails.
+
 ### Migrate, seed, and start the app
 
 Apply the committed migrations, generate the Prisma client, load the demo data, and start Next.js.
