@@ -124,4 +124,6 @@ Codex reviewed the brief, drafted the staged plan, and helped implement the Next
 - **Assessment submissions:** Staff creation form, shared assessment list, Dhaka deadline conversion, student upload rules, and scoped file downloads.
 - **Marksheets:** Grade and Marksheet models, a shared classification helper, mark entry, per-student publish and withhold controls, and the Student results view.
 
+For bulk mark entry, I asked for one **Save all marks** button per student and kept publishing as a separate Staff action. Codex implemented the form and used a Prisma transaction to save the changes together. Codex verified against a disposable PostgreSQL database that a batch containing a mark of 101 leaves every grade unchanged and that valid marks stay hidden from students until Staff publishes the marksheet.
+
 Every stage was exercised against the running app, including invalid input, combined filters, two concurrent-creation checks, overpayment rejection, a balance clearing that removes the overdue flag, late submissions, withheld results, and marks at 0, 39, 40, 59, 60, 69, 70, and 100. `npm run lint`, `npm run build`, and a fresh-database setup were also checked.
