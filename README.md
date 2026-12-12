@@ -4,27 +4,75 @@ This project is a focused Student Registry demo with four workflows: enrolment, 
 
 ## Run locally
 
-The local setup was tested with Node.js 26, npm 11, and PostgreSQL 18. From the project directory, install dependencies and copy the environment template if you are setting up a fresh checkout:
+The local setup was tested with Node.js 26, npm 11, and PostgreSQL 18. Run these commands from the root of a fresh clone.
 
 ```sh
 npm ci
 cp .env.example .env
 ```
 
-Create an empty PostgreSQL database and set `DATABASE_URL` in `.env` to the connection URL for a role that owns that database. Apply the migrations, generate the client, insert the demo records, and start Next.js:
+### Set up PostgreSQL
+
+If you already have a PostgreSQL server, create an empty database with a login role that owns it, then set `DATABASE_URL` in `.env` to match your server. For a dedicated local instance on macOS, follow the steps below. They use port `55432`, which matches `.env.example`.
+
+1. Install PostgreSQL 18 with Homebrew if needed. Initialize the database directory once per fresh clone.
+
+   ```sh
+   brew install postgresql@18
+   PG_BIN="$(brew --prefix postgresql@18)/bin"
+   mkdir -p .local/socket
+   "$PG_BIN/initdb" -D .local/postgres --auth-local=peer --auth-host=scram-sha-256
+   ```
+
+2. Start PostgreSQL and open `psql` as the local database administrator. The setup keeps the database files in the Git-ignored `.local/postgres` directory.
+
+   ```sh
+   "$PG_BIN/pg_ctl" -D .local/postgres -l .local/postgres.log \
+     -o "-h 127.0.0.1 -p 55432 -k '$PWD/.local/socket'" -w start
+   "$PG_BIN/psql" -h "$PWD/.local/socket" -p 55432 -d postgres
+   ```
+
+3. At the `postgres=#` prompt, enter each command separately. After `\password registry_dev`, enter your new password twice and wait for the prompt to return before creating the database. If you already created the role, start with the password command.
+
+   ```psql
+   CREATE ROLE registry_dev LOGIN;
+   \password registry_dev
+   CREATE DATABASE pengroup_sms OWNER registry_dev;
+   \q
+   ```
+
+4. Edit `.env` and replace `YOUR_PASSWORD` with the password you chose. Percent-encode reserved characters in the password for the URL, for example `@` as `%40`, `#` as `%23`, and `%` as `%25`. Keep the real URL in the Git-ignored `.env` file.
+
+   ```dotenv
+   DATABASE_URL="postgresql://registry_dev:YOUR_PASSWORD@127.0.0.1:55432/pengroup_sms?schema=public"
+   ```
+
+### Migrate, seed, and start the app
+
+Apply the committed migrations, generate the Prisma client, load the demo data, and start Next.js.
 
 ```sh
-npm run db:deploy
-npm run db:generate
-npm run db:seed
-npm run dev -- --hostname 127.0.0.1
+npm run db:deploy && npm run db:generate && npm run db:seed && npm run dev -- --hostname 127.0.0.1
 ```
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000) to see **Student Registry** and the seeded programmes, **Computer Science** and **Business Studies**. Press Ctrl+C in the terminal to stop Next.js.
 
-### Environment variables
+### Troubleshoot PostgreSQL
 
-- `DATABASE_URL` is the only required variable. It holds the PostgreSQL role, password, host, port, database name, and schema. Keep the real value in `.env`; the template `.env.example` shows the shape with a placeholder password. `.env` is ignored by Git.
+- **Prisma can't reach the database or reports `ECONNREFUSED`.** The home page may show an error at `programme.findMany()`. Read the database message below it and check the host and port in `.env`. For the macOS instance above, run `"$PG_BIN/pg_isready" -h 127.0.0.1 -p 55432`. If it reports no response, start PostgreSQL using step 2. If `.local/postgres` is missing, initialize the instance first using step 1.
+- **Prisma reports `P1000` (authentication failed).** PostgreSQL is reachable. Test the same role and database over TCP. At the password prompt, type your actual password as entered in `psql`.
+
+  ```sh
+  "$PG_BIN/psql" -h 127.0.0.1 -p 55432 -U registry_dev -d pengroup_sms -W -c 'SELECT 1;'
+  ```
+
+  If the login fails, open the administrator session from step 2 and run `\password registry_dev` on its own line. If PostgreSQL says the database does not exist, run the `CREATE DATABASE` command from step 3. Once the login test returns `1`, update `.env` with the matching password. Run `unset DATABASE_URL` in your terminal to clear any previously exported value, then retry `npm run db:deploy` and restart Next.js if it was running.
+
+### Restart or stop the local database
+
+In a new terminal, set `PG_BIN="$(brew --prefix postgresql@18)/bin"` again. To restart the database after a shutdown, run the `pg_ctl ... start` command from step 2. Stop it from the project directory with `"$PG_BIN/pg_ctl" -D .local/postgres -w stop`. The database records are preserved.
+
+To update an existing database to the latest schema, run `npm run db:deploy` and `npm run db:generate`.
 
 ### Checks
 
@@ -53,23 +101,9 @@ Each route reads the demo role cookie and scopes student data on the server. The
 4. Select **Amina Example** and submit the form. Switch to **Imran Example** to see the profile change. Reload to confirm the browser remembers the selection.
 5. In **Staff view**, open **Assessments** and create one with a title, module, and Dhaka deadline. Switch to Student view and select a demo identity to see the same assessment.
 6. In Student view, open the assessment title and upload a PDF or DOCX of up to 5 MB. You can replace your file before the deadline. For an assessment with an elapsed deadline, a student's first submission is marked **Late**. Open the same assessment in Staff view to see the file and its status.
-7. In **Staff view**, open a student and use the **Results** section. Enter a whole-number mark from 0 to 100 for an assessment; the classification updates to Pass, Merit, or Distinction at 40, 60, and 70. **Publish marksheet** makes the results visible in Student view, and **Withhold marksheet** hides them again. A published marksheet must be withheld before a mark can be edited. The seeded data publishes Amina's and Rafi's marksheets and withholds the rest, and includes an ungraded assessment that reads **Not graded** rather than 0.
+7. In **Staff view**, open a student and use the **Results** section. Enter whole-number marks from 0 to 100, then click **Save all marks** to save the changes together. Blank, ungraded rows stay ungraded. A validation error leaves every mark as it was and identifies the row to correct. The classification updates to Pass, Merit, or Distinction at 40, 60, and 70. **Publish marksheet** makes the saved results visible in Student view. Withhold a published marksheet to edit it again. The seeded data publishes Amina's and Rafi's marksheets and withholds the rest.
 
 The role switch and student selector are for fictional local demo records. Anyone with access to the demo can pick a role and identity. The server re-checks the active role on every route, and the Student queries are scoped to the selected identity.
-
-To update an existing local database to the latest schema, run `npm run db:deploy` and `npm run db:generate` from the project directory.
-
-### Restart the project database on this Mac
-
-This setup keeps PostgreSQL data in the ignored `.local/postgres` directory. From the project directory, start the existing instance if it is stopped:
-
-```sh
-/opt/homebrew/opt/postgresql@18/bin/pg_ctl \
-  -D .local/postgres -l .local/postgres.log \
-  -o "-h 127.0.0.1 -p 55432 -k '$PWD/.local/socket'" -w start
-```
-
-To stop PostgreSQL, run `/opt/homebrew/opt/postgresql@18/bin/pg_ctl -D .local/postgres -w stop`. Stopping the database preserves the records on disk.
 
 ## Read the first page
 

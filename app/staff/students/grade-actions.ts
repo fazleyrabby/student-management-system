@@ -7,20 +7,50 @@ import { requireDemoRole } from "@/lib/demo-view";
 import { parseMark } from "@/lib/grades";
 import { getPrisma } from "@/lib/prisma";
 
-export type GradeState = { mark: string; error?: string; saved?: boolean };
+export type GradeState = {
+  values?: Record<number, string>;
+  fieldErrors?: Record<number, string>;
+  error?: string;
+  message?: string;
+};
 
-export async function saveGrade(
+export async function saveGrades(
   studentId: string,
-  assessmentId: number,
+  originalMarks: Record<number, number>,
   _previousState: GradeState,
   formData: FormData,
 ): Promise<GradeState> {
   await requireDemoRole("staff");
-  const value = formData.get("mark");
-  const markInput = typeof value === "string" ? value.trim() : "";
-  const mark = parseMark(markInput);
-  if (mark === null) {
-    return { mark: markInput, error: "Enter a whole-number mark from 0 to 100." };
+  const values: Record<number, string> = {};
+  const fieldErrors: Record<number, string> = {};
+  const changes: { assessmentId: number; mark: number }[] = [];
+
+  for (const [name, value] of formData) {
+    if (!name.startsWith("mark-")) continue;
+    const suffix = name.slice("mark-".length);
+    const assessmentId = Number(suffix);
+    if (!/^[1-9]\d*$/.test(suffix) || assessmentId > 2_147_483_647 ||
+      Object.hasOwn(values, assessmentId) || typeof value !== "string") {
+      return { values, error: "The submitted marks were invalid. Refresh the record and try again." };
+    }
+
+    const input = value.trim();
+    values[assessmentId] = input;
+    const originalMark = originalMarks[assessmentId];
+    if (input === "" && originalMark === undefined) continue;
+
+    const mark = parseMark(input);
+    if (mark === null) {
+      fieldErrors[assessmentId] = "Enter a whole-number mark from 0 to 100.";
+    } else if (mark !== originalMark) {
+      changes.push({ assessmentId, mark });
+    }
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { values, fieldErrors, error: "Correct the highlighted marks and try again." };
+  }
+  if (changes.length === 0) {
+    return { values, message: "No changes to save." };
   }
 
   let error: string | null;
@@ -33,13 +63,6 @@ export async function saveGrade(
       if (!student) {
         return "This student record is no longer available.";
       }
-      const assessment = await tx.assessment.findUnique({
-        where: { id: assessmentId },
-        select: { id: true },
-      });
-      if (!assessment) {
-        return "This assessment is no longer available.";
-      }
       const marksheet = await tx.marksheet.findUnique({
         where: { studentId: student.id },
         select: { published: true },
@@ -47,26 +70,34 @@ export async function saveGrade(
       if (marksheet?.published) {
         return "Withhold the marksheet before editing grades.";
       }
-      await tx.grade.upsert({
-        where: { assessmentId_studentId: { assessmentId, studentId: student.id } },
-        create: { assessmentId, studentId: student.id, mark },
-        update: { mark },
+      const assessmentCount = await tx.assessment.count({
+        where: { id: { in: changes.map(({ assessmentId }) => assessmentId) } },
       });
+      if (assessmentCount !== changes.length) {
+        return "An assessment is no longer available. Refresh the record and try again.";
+      }
+      for (const { assessmentId, mark } of changes) {
+        await tx.grade.upsert({
+          where: { assessmentId_studentId: { assessmentId, studentId: student.id } },
+          create: { assessmentId, studentId: student.id, mark },
+          update: { mark },
+        });
+      }
       return null;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (transactionError) {
-    console.error("saveGrade failed", transactionError);
-    return { mark: markInput, error: "The grade could not be saved. Refresh the record and try again." };
+    console.error("saveGrades failed", transactionError);
+    return { values, error: "The marks could not be saved. Refresh the record and try again." };
   }
 
   if (error) {
-    return { mark: markInput, error };
+    return { values, error };
   }
 
   const studentPath = `/staff/students/${encodeURIComponent(studentId)}`;
   revalidatePath(studentPath);
   revalidatePath("/student");
-  return { mark: String(mark), saved: true };
+  return { message: "Marks saved." };
 }
 
 export async function setMarksheetPublished(studentId: string, formData: FormData) {

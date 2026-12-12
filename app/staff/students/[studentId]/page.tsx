@@ -5,14 +5,12 @@ import { Button } from "@/components/ui/button";
 import { formatDateOnly } from "@/lib/date-only";
 import { requireDemoRole } from "@/lib/demo-view";
 import { formatFee, isOverdue, outstandingBalance, registryToday, totalPaid } from "@/lib/fees";
-import { classifyMark } from "@/lib/grades";
 import { getPrisma } from "@/lib/prisma";
-import { formatRegistryDateTime } from "@/lib/registry-time";
 import { saveStudent } from "../actions";
 import { assignFee, recordPayment, type PaymentState } from "../fee-actions";
 import { FeeAssignmentForm } from "../fee-assignment-form";
 import { GradeForm } from "../grade-form";
-import { saveGrade, setMarksheetPublished } from "../grade-actions";
+import { saveGrades, setMarksheetPublished } from "../grade-actions";
 import { PaymentForm } from "../payment-form";
 import { StudentForm } from "../student-form";
 
@@ -125,7 +123,7 @@ function ResultsSection({
   grades: { assessmentId: number; mark: number }[];
   published: boolean;
 }) {
-  const marks = new Map(grades.map((grade) => [grade.assessmentId, grade.mark]));
+  const marks = Object.fromEntries(grades.map(({ assessmentId, mark }) => [assessmentId, mark]));
 
   return (
     <section id="results" aria-labelledby="results-heading" className="space-y-3 border-t pt-6">
@@ -155,46 +153,12 @@ function ResultsSection({
       {assessments.length === 0 ? (
         <p className="text-sm text-muted-foreground">No assessments yet. Create one in Assessments.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b">
-              <tr>
-                <th scope="col" className="py-2 pr-4">Assessment</th>
-                <th scope="col" className="py-2 pr-4">Module</th>
-                <th scope="col" className="py-2 pr-4">Deadline (Dhaka time)</th>
-                <th scope="col" className="py-2 pr-4">Mark</th>
-                <th scope="col" className="py-2">Classification</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {assessments.map((assessment) => {
-                const mark = marks.get(assessment.id);
-                return (
-                  <tr key={assessment.id}>
-                    <td className="py-2 pr-4 font-medium">{assessment.title}</td>
-                    <td className="py-2 pr-4">{assessment.module}</td>
-                    <td className="py-2 pr-4">
-                      <time dateTime={assessment.deadline.toISOString()}>
-                        {formatRegistryDateTime(assessment.deadline)}
-                      </time>
-                    </td>
-                    <td className="py-2 pr-4">
-                      {published ? (
-                        mark === undefined ? <span className="text-muted-foreground">Not graded</span> : mark
-                      ) : (
-                        <GradeForm
-                          saveGradeAction={saveGrade.bind(null, studentId, assessment.id)}
-                          initialMark={mark === undefined ? "" : String(mark)}
-                        />
-                      )}
-                    </td>
-                    <td className="py-2">{mark === undefined ? "—" : classifyMark(mark)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <GradeForm
+          key={`${studentId}-${published}`}
+          rows={assessments.map((assessment) => ({ ...assessment, mark: marks[assessment.id] }))}
+          published={published}
+          saveGradesAction={saveGrades.bind(null, studentId, marks)}
+        />
       )}
     </section>
   );
